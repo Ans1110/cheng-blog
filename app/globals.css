@@ -557,49 +557,6 @@ html {
   }
 }
 
-/* Message Board soap bubbles — tuned per theme.
-   Dark: light-on-dark film (screen blend). Light: the film and rim need real colour/contrast,
-   because "screen" over a pale background disappears. */
-.soap-bubble {
-  --sb-body: radial-gradient(circle closest-side, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.25) 60%, rgba(125,105,190,0.08) 84%, rgba(125,105,190,0.2) 97%, transparent 100%);
-  --sb-rim: radial-gradient(circle closest-side, transparent 92%, rgba(105,85,170,0.24) 98%, rgba(105,85,170,0.1) 99.5%, transparent 100%);
-  --sb-sky: radial-gradient(ellipse 65% 30% at 50% 90%, rgba(110,170,240,0.22), transparent 70%);
-  --sb-glow: radial-gradient(circle closest-side, transparent 78%, rgba(140,110,220,0.2) 86%, transparent 100%);
-  --sb-film-blend: normal;
-  --sb-film-opacity: 0.5;
-  --sb-film-opacity-hover: 0.75;
-  --sb-speck: rgba(120,100,190,0.7);
-  --sb-shadow: 0 14px 34px -16px rgba(80,60,150,0.45);
-}
-.dark .soap-bubble {
-  --sb-body: radial-gradient(circle closest-side, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.04) 60%, rgba(255,255,255,0.08) 84%, rgba(255,255,255,0.15) 97%, transparent 100%);
-  --sb-rim: radial-gradient(circle closest-side, transparent 93%, rgba(255,255,255,0.3) 98%, rgba(255,255,255,0.12) 99.5%, transparent 100%);
-  --sb-sky: radial-gradient(ellipse 65% 30% at 50% 90%, rgba(150,205,255,0.2), transparent 70%);
-  --sb-glow: radial-gradient(circle closest-side, transparent 78%, rgba(190,215,255,0.16) 86%, transparent 100%);
-  --sb-film-blend: screen;
-  --sb-film-opacity: 0.45;
-  --sb-film-opacity-hover: 0.8;
-  --sb-speck: #fff;
-  --sb-shadow: none;
-}
-.soap-bubble .sb-film {
-  mix-blend-mode: var(--sb-film-blend);
-  opacity: var(--sb-film-opacity);
-  transition: opacity 0.5s;
-}
-.group:hover .soap-bubble .sb-film {
-  opacity: var(--sb-film-opacity-hover);
-}
-/* Text sits beside .soap-bubble (not inside it), so it can't read those variables. */
-.sb-text {
-  color: oklch(0.3 0.04 290);
-  text-shadow: 0 1px 2px rgba(255,255,255,0.7);
-}
-.dark .sb-text {
-  color: rgba(255,255,255,0.88);
-  text-shadow: 0 1px 4px rgba(0,0,0,0.5);
-}
-
 /* Hero halo companion: butterfly on the top arc, star on the bottom */
 :root {
   --orbit-ink: oklch(0.55 0.13 292);
@@ -819,21 +776,88 @@ input[type="number"]::-webkit-outer-spin-button {
   margin: 0;
 }
 
-/* Message board: bubbles bob on `translate` (compositor-only, leaves `transform`
-   to framer's hover scale) and the rim film turns slowly from a per-bubble angle. */
-.bubble-bob {
-  animation: bubble-bob 5s ease-in-out infinite;
+/* Message board constellation: collections as stars joined by thin lines.
+   Only opacity and transform animate, so the twinkle stays on the compositor. */
+:root {
+  --cst-star: #c9b8ed;
+  --cst-core: oklch(0.6 0.13 292); /* a pale sky needs a deeper centre */
+  --cst-line: oklch(0.55 0.08 290 / 0.28);
+  --cst-line-lit: oklch(0.55 0.12 292 / 0.8);
 }
-@keyframes bubble-bob {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 calc(var(--bob) * -1); }
+.dark {
+  --cst-star: oklch(0.86 0.06 280);
+  --cst-core: #ffffff;
+  --cst-line: oklch(0.85 0.05 280 / 0.22);
+  --cst-line-lit: oklch(0.9 0.07 285 / 0.85);
 }
-.sb-film-spin {
-  rotate: var(--film-from);
-  animation: sb-film-spin 30s linear infinite;
+.cst-line {
+  stroke: var(--cst-line);
+  stroke-width: 1;
+  transition: stroke 0.4s, stroke-width 0.4s;
 }
-@keyframes sb-film-spin {
-  to { rotate: calc(var(--film-from) + 360deg); }
+.cst-line-lit { stroke: var(--cst-line-lit); stroke-width: 1.5; }
+.cst-line-loose { stroke-dasharray: 3 5; }
+/* Message stars: small, plain, joined to their collection by a fainter thread */
+.cst-thread { stroke: var(--cst-line); stroke-width: 0.75; stroke-dasharray: 1 3; }
+.cst-msg {
+  background: var(--cst-core);
+  box-shadow: 0 0 6px 1px color-mix(in oklch, var(--cst-star) 70%, transparent);
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.group:hover .cst-msg,
+.group:focus-visible .cst-msg { transform: scale(1.8); }
+/* A star's message cluster blooms in as one piece, and dims as one piece. */
+.cst-cluster { animation: cst-bloom 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards; transition: opacity 0.5s; }
+.cst-thread { transition: opacity 0.5s; }
+.cst-dim { opacity: 0.28; }
+@keyframes cst-bloom {
+  from { opacity: 0; transform: scale(0.6); }
+}
+.cst-star {
+  background: radial-gradient(circle, var(--cst-core) 0%, var(--cst-core) 28%, var(--cst-star) 55%, transparent 72%);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Soft halo, twinkling on its own layer */
+.cst-star::before {
+  content: "";
+  position: absolute;
+  inset: -140%;
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in oklch, var(--cst-star) 55%, transparent) 0%, transparent 65%);
+  pointer-events: none;
+  animation: cst-twinkle 4.5s ease-in-out infinite;
+  animation-delay: inherit;
+}
+/* Four-point glint, shown on the selected star */
+.cst-star::after {
+  content: "";
+  position: absolute;
+  inset: -170%;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent 0, color-mix(in oklch, var(--cst-core) 80%, transparent) 50%, transparent 100%) center / 100% 1px no-repeat,
+    linear-gradient(0deg, transparent 0, color-mix(in oklch, var(--cst-core) 80%, transparent) 50%, transparent 100%) center / 1px 100% no-repeat;
+  opacity: 0;
+  transform: scale(0.4) rotate(0deg);
+  transition: opacity 0.4s, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.group:hover .cst-star { transform: scale(1.25); }
+.cst-star-active { transform: scale(1.35); }
+.cst-star-active::after,
+.cst-star-root::after { opacity: 1; transform: scale(1) rotate(45deg); }
+.cst-star-root::after { transform: scale(1) rotate(0deg); }
+.cst-star-loose { opacity: 0.55; }
+@keyframes cst-twinkle {
+  0%, 100% { opacity: 0.55; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cst-star::before,
+  .cst-cluster { animation: none; }
+}
+/* Phones: hold the halos still; a twinkle on every star keeps the GPU busy for nothing. */
+@media (max-width: 767px) {
+  .cst-star::before { animation: none; opacity: 0.8; }
 }
 
 /* ── Phones: keep the look, drop the per-frame GPU work ──────────────────────
@@ -858,8 +882,6 @@ input[type="number"]::-webkit-outer-spin-button {
   /* Hero orbit: drop the blurred glow copy of the comet tail (redrawn every frame). */
   .trail-tail-glow { display: none; }
 
-  /* Board: a masked, blended film turning on every bubble is too much; hold it still. */
-  .sb-film-spin { animation: none; }
 }
 
 /* ── IVE archive: Minimal Editorial + Y2K ───────────────────────────────────

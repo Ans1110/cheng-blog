@@ -131,12 +131,32 @@ export const createBoardMessageSchema = z
   .object({
     content: z.string().trim().max(500, "Message must be 500 characters or less"),
     imageUrl: z.string().url("Invalid image URL").max(500).optional().nullable(),
+    collectionId: z.number().int().positive().optional().nullable(),
   })
   .refine((m) => m.content.length > 0 || !!m.imageUrl, {
     message: "Write a message or add a photo",
   });
 
 export type CreateBoardMessageInput = z.infer<typeof createBoardMessageSchema>;
+
+/** Move a message into a collection (null = unfiled). */
+export const moveBoardMessageSchema = z.object({
+  collectionId: z.number().int().positive().nullable(),
+});
+
+/** Deepest level a collection can sit at (1 = top level). Keeps the constellation readable. */
+export const BOARD_MAX_DEPTH = 3;
+
+export const createBoardCollectionSchema = z.object({
+  name: z.string().trim().min(1, "Name is required").max(60, "Name must be 60 characters or less"),
+  parentId: z.number().int().positive().optional().nullable(),
+});
+
+export const updateBoardCollectionSchema = createBoardCollectionSchema.partial();
+
+export type MoveBoardMessageInput = z.infer<typeof moveBoardMessageSchema>;
+export type CreateBoardCollectionInput = z.infer<typeof createBoardCollectionSchema>;
+export type UpdateBoardCollectionInput = z.infer<typeof updateBoardCollectionSchema>;
 
 export const searchSchema = z.object({
   q: z.string().min(1, "Query is required"),

@@ -10,15 +10,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useBoardMessages, useDeleteBoardMessage } from "@/hooks/useBoard";
+import { CollectionSelect } from "@/components/record/board/CollectionPanel";
+import { buildTree, flatten } from "@/components/record/board/tree";
+import { useBoardCollections, useBoardMessages, useDeleteBoardMessage, useMoveBoardMessage } from "@/hooks/useBoard";
 import { format } from "date-fns";
 import { Loader2, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 export default function AdminBoardPage() {
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useBoardMessages();
   const deleteMessage = useDeleteBoardMessage();
+  const moveMessage = useMoveBoardMessage();
+  const { data: sky } = useBoardCollections();
+  const nodes = useMemo(() => flatten(buildTree(sky?.collections ?? [])), [sky]);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const messages = data?.pages.flatMap((p) => p.items) ?? [];
 
@@ -39,7 +44,9 @@ export default function AdminBoardPage() {
         <h1 className="text-4xl font-bold bg-linear-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
           Message Board
         </h1>
-        <p className="text-lg text-muted-foreground">Messages visitors left on Record → K-pop → Message Board</p>
+        <p className="text-lg text-muted-foreground">
+          Bubbles on Record → K-pop → Message Board. Collections are added, renamed and deleted on the board page itself.
+        </p>
       </div>
 
       {isLoading ? (
@@ -56,6 +63,7 @@ export default function AdminBoardPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Message</TableHead>
+                  {nodes.length > 0 && <TableHead className="w-48">Collection</TableHead>}
                   <TableHead className="w-44">Posted</TableHead>
                   <TableHead className="w-20 text-right">Delete</TableHead>
                 </TableRow>
@@ -66,6 +74,19 @@ export default function AdminBoardPage() {
                     <TableCell className="max-w-xl whitespace-pre-wrap wrap-anywhere">
                       {m.content}
                     </TableCell>
+                    {nodes.length > 0 && (
+                      <TableCell>
+                        <CollectionSelect
+                          nodes={nodes}
+                          value={m.collectionId}
+                          disabled={moveMessage.isPending}
+                          className="h-8 w-full text-xs"
+                          onChange={(collectionId) =>
+                            moveMessage.mutate({ id: m.id, collectionId }, { onError: (e) => toast.error(e.message) })
+                          }
+                        />
+                      </TableCell>
+                    )}
                     <TableCell className="text-muted-foreground">
                       {format(new Date(m.createdAt), "yyyy-MM-dd HH:mm")}
                     </TableCell>

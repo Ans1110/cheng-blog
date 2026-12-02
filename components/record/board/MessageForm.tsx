@@ -6,14 +6,27 @@ import { ImagePlus, Loader2, Send, X } from "lucide-react";
 import Image from "@/components/ui/image";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { CollectionSelect } from "./CollectionPanel";
+import type { TreeNode } from "./tree";
 
 const MAX = 500;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_SIZE = 5 * 1024 * 1024;
 
 /** Composer for a new bubble. Only rendered for the logged-in admin. */
-export function MessageForm({ onPosted }: { onPosted?: () => void }) {
+export function MessageForm({
+  onPosted,
+  nodes,
+  collectionId: initialCollection,
+}: {
+  onPosted?: () => void;
+  /** Collections to file the message under. */
+  nodes: TreeNode[];
+  /** Starts on the collection selected on the map. */
+  collectionId: number | null;
+}) {
   const create = useCreateBoardMessage();
+  const [collectionId, setCollectionId] = useState(initialCollection);
   const [content, setContent] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -47,10 +60,10 @@ export function MessageForm({ onPosted }: { onPosted?: () => void }) {
     e.preventDefault();
     if (!canPost) return;
     try {
-      await create.mutateAsync({ content: content.trim(), imageUrl });
+      await create.mutateAsync({ content: content.trim(), imageUrl, collectionId });
       setContent("");
       setImageUrl(null);
-      toast.success("Bubble added");
+      toast.success("Message added");
       onPosted?.();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Couldn't add the message");
@@ -87,6 +100,12 @@ export function MessageForm({ onPosted }: { onPosted?: () => void }) {
             <X className="size-3.5" />
           </button>
         </div>
+      )}
+      {nodes.length > 0 && (
+        <label className="relative flex items-center gap-2 text-xs text-muted-foreground">
+          File under
+          <CollectionSelect nodes={nodes} value={collectionId} onChange={setCollectionId} />
+        </label>
       )}
       <div className="relative flex items-center justify-between gap-3">
         <input ref={fileInputRef} type="file" accept={ALLOWED_TYPES.join(",")} hidden onChange={handleFile} />

@@ -103,6 +103,19 @@ export const filmReviews = mysqlTable(
   (table) => [index("film_reviews_watched_at_idx").on(table.watchedAt)],
 );
 
+/** Message board collections. `parentId` nests them into a tree (drawn as a constellation). */
+export const boardCollections = mysqlTable(
+  "board_collections",
+  {
+    id: int("id").primaryKey().autoincrement(),
+    name: varchar("name", { length: 60 }).notNull(),
+    /** null = top level. */
+    parentId: int("parent_id"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("board_collections_parent_idx").on(table.parentId)],
+);
+
 export const boardMessages = mysqlTable(
   "board_messages",
   {
@@ -110,9 +123,14 @@ export const boardMessages = mysqlTable(
     content: varchar("content", { length: 500 }).notNull(),
     /** Optional photo, only shown when the bubble is opened. */
     imageUrl: varchar("image_url", { length: 500 }),
+    /** null = not filed in any collection. */
+    collectionId: int("collection_id"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
-  (table) => [index("board_messages_created_at_idx").on(table.createdAt)],
+  (table) => [
+    index("board_messages_created_at_idx").on(table.createdAt),
+    index("board_messages_collection_idx").on(table.collectionId),
+  ],
 );
 
 export const iveVideos = mysqlTable(
@@ -223,4 +241,5 @@ export type Interest = typeof interests.$inferSelect;
 export type DailyPost = typeof dailyPosts.$inferSelect;
 export type FilmReview = typeof filmReviews.$inferSelect;
 export type BoardMessage = typeof boardMessages.$inferSelect;
+export type BoardCollection = typeof boardCollections.$inferSelect;
 export type IveVideo = typeof iveVideos.$inferSelect;

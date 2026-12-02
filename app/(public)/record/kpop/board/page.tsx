@@ -1,128 +1,124 @@
 "use client";
 
 import { PageHeader } from "@/components/dream/PageParts";
-import { MessageBubble } from "@/components/record/board/MessageBubble";
+import { CollectionPanel, CollectionSelect } from "@/components/record/board/CollectionPanel";
+import { Constellation } from "@/components/record/board/Constellation";
 import { MessageForm } from "@/components/record/board/MessageForm";
-import { SoapBubble } from "@/components/record/board/SoapBubble";
+import { buildTree, flatten } from "@/components/record/board/tree";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
+import Image from "@/components/ui/image";
 import useAdminAuth from "@/hooks/useAdminAuth";
-import { useBoardMessages, useDeleteBoardMessage } from "@/hooks/useBoard";
+import {
+  useAllBoardMessages,
+  useBoardCollections,
+  useDeleteBoardMessage,
+  useMoveBoardMessage,
+  type BoardFilter,
+} from "@/hooks/useBoard";
 import type { BoardMessage } from "@/types/board";
 import { format } from "date-fns";
-import Image from "@/components/ui/image";
-import { AnimatePresence, motion } from "framer-motion";
-import { Loader2, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Loader2, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+/**
+ * The board is one constellation: collections are named stars, every message is a
+ * small star around its collection, and clicking a message star opens it.
+ */
 export default function MessageBoardPage() {
-  const {
-    data,
-    isLoading,
-    error,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useBoardMessages();
   // The session cookie is httpOnly, so ask the server; never redirects visitors.
   const { isAuthenticated: isAdmin } = useAdminAuth(false);
+  const [picked, setPicked] = useState<BoardFilter>("all");
+
+  const { data: sky, isLoading: skyLoading, error: skyError } = useBoardCollections();
+  const { data: messages, isLoading: msgLoading, error: msgError } = useAllBoardMessages();
+  const list = useMemo(() => sky?.collections ?? [], [sky]);
+  const roots = useMemo(() => buildTree(list), [list]);
+  const nodes = useMemo(() => flatten(roots), [roots]);
+  const all = useMemo(() => messages ?? [], [messages]);
+
+  // A collection that was just deleted (or never existed) falls back to everything.
+  const selected: BoardFilter =
+    typeof picked === "number" && sky && !list.some((c) => c.id === picked) ? "all" : picked;
+
   const deleteMessage = useDeleteBoardMessage();
+  const moveMessage = useMoveBoardMessage();
   const [composing, setComposing] = useState(false);
   const [open, setOpen] = useState<BoardMessage | null>(null);
 
-  const messages = data?.pages.flatMap((p) => p.items) ?? [];
+  const loading = skyLoading || msgLoading;
+  const error = skyError ?? msgError;
 
   const handleDelete = async (id: number) => {
     try {
       await deleteMessage.mutateAsync(id);
       setOpen(null);
-      toast.success("Bubble removed");
+      toast.success("Message removed");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to delete");
     }
   };
 
+  const handleMove = (m: BoardMessage, collectionId: number | null) =>
+    moveMessage.mutate(
+      { id: m.id, collectionId },
+      {
+        onSuccess: () => {
+          setOpen({ ...m, collectionId });
+          toast.success("Moved");
+        },
+        onError: (e) => toast.error(e.message),
+      },
+    );
+
   return (
     <div className="mx-auto max-w-6xl px-4 pb-24">
       <PageHeader title="Message Board" meta="My Fan Life Journal" size="sm" />
 
-      {isLoading ? (
+      {loading ? (
         <div className="flex items-center justify-center gap-2 py-20 text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> Loading...
         </div>
       ) : error ? (
-        <p className="py-20 text-center text-muted-foreground">
-          {error.message}
-        </p>
+        <p className="py-20 text-center text-muted-foreground">{error.message}</p>
+      ) : all.length === 0 && roots.length === 0 && !isAdmin ? (
+        <p className="py-16 text-center text-muted-foreground">No messages yet.</p>
       ) : (
         <>
-          <ul className="flex flex-wrap items-center justify-center gap-x-4 gap-y-10 py-8 md:gap-x-8 md:gap-y-12">
-            {isAdmin && (
-              <motion.li
-                initial={{ opacity: 0, scale: 0.6 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                className="list-none"
-              >
-                <motion.button
-                  type="button"
-                  onClick={() => setComposing(true)}
-                  whileHover={{ scale: 1.08 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="group relative flex size-32 flex-col items-center justify-center gap-1 rounded-full font-display italic text-xl outline-none focus-visible:ring-2 focus-visible:ring-[var(--dream-lilac)]"
-                  aria-label="New message"
-                >
-                  <SoapBubble seed={0} />
-                  <Plus className="sb-text relative size-5" />
-                  <span className="sb-text relative">new</span>
-                </motion.button>
-              </motion.li>
-            )}
+          <Constellation
+            roots={roots}
+            nodes={nodes}
+            messages={all}
+            selected={selected}
+            onSelect={setPicked}
+            onOpenMessage={setOpen}
+          />
+          <p className="mt-2 text-center font-mono text-[10px] tracking-[0.2em] uppercase text-muted-foreground">
+            Each small star is a message · tap one to read it
+          </p>
 
-            <AnimatePresence initial>
-              {messages.map((m, i) => (
-                <MessageBubble
-                  key={m.id}
-                  message={m}
-                  index={i}
-                  onOpen={setOpen}
-                />
-              ))}
-            </AnimatePresence>
-
-            {hasNextPage && (
-              <li className="list-none">
-                <button
-                  type="button"
-                  onClick={() => fetchNextPage()}
-                  disabled={isFetchingNextPage}
-                  aria-label="Load older messages"
-                  className="flex size-16 items-center justify-center rounded-full text-2xl font-bold tracking-widest text-muted-foreground transition-colors hover:text-foreground disabled:opacity-60"
-                >
-                  {isFetchingNextPage ? (
-                    <Loader2 className="size-5 animate-spin" />
-                  ) : (
-                    "…"
-                  )}
-                </button>
-              </li>
-            )}
-          </ul>
-
-          {messages.length === 0 && !isAdmin && (
-            <p className="py-16 text-center text-muted-foreground">
-              No messages yet.
-            </p>
+          {isAdmin && (
+            <div className="mt-10">
+              <CollectionPanel
+                list={list}
+                nodes={nodes}
+                selected={selected}
+                total={all.length}
+                unfiled={sky?.unfiled ?? 0}
+                onSelect={setPicked}
+                onCompose={() => setComposing(true)}
+              />
+            </div>
           )}
         </>
       )}
 
-      {/* Read a bubble */}
+      {/* Read a message */}
       <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
         <DialogContent className="glass rounded-3xl sm:max-w-lg overflow-hidden">
           {open && (
@@ -145,25 +141,33 @@ export default function MessageBoardPage() {
               )}
               <DialogDescription asChild>
                 <p className="relative min-w-0 whitespace-pre-wrap wrap-anywhere text-base leading-relaxed text-foreground">
-                  {open.content || (open.imageUrl ? "" : "\u00a0")}
+                  {open.content || (open.imageUrl ? "" : " ")}
                 </p>
               </DialogDescription>
-              <div className="relative flex items-center justify-between">
-                <time
-                  className="text-xs text-muted-foreground"
-                  dateTime={open.createdAt}
-                >
+              <div className="relative flex flex-wrap items-center justify-between gap-2">
+                <time className="text-xs text-muted-foreground" dateTime={open.createdAt}>
                   {format(new Date(open.createdAt), "MMM d, yyyy · HH:mm")}
                 </time>
                 {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(open.id)}
-                    disabled={deleteMessage.isPending}
-                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-destructive hover:bg-destructive/10"
-                  >
-                    <Trash2 className="size-3.5" /> Delete
-                  </button>
+                  <div className="flex items-center gap-1">
+                    {nodes.length > 0 && (
+                      <CollectionSelect
+                        nodes={nodes}
+                        value={open.collectionId}
+                        onChange={(id) => handleMove(open, id)}
+                        disabled={moveMessage.isPending}
+                        className="h-8 text-xs"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(open.id)}
+                      disabled={deleteMessage.isPending}
+                      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-destructive hover:bg-destructive/10"
+                    >
+                      <Trash2 className="size-3.5" /> Delete
+                    </button>
+                  </div>
                 )}
               </div>
             </>
@@ -175,13 +179,13 @@ export default function MessageBoardPage() {
       {isAdmin && (
         <Dialog open={composing} onOpenChange={setComposing}>
           <DialogContent className="glass rounded-3xl sm:max-w-lg overflow-hidden">
-            <DialogTitle className="font-display italic text-2xl">
-              New message
-            </DialogTitle>
-            <DialogDescription className="sr-only">
-              Write a new message bubble
-            </DialogDescription>
-            <MessageForm onPosted={() => setComposing(false)} />
+            <DialogTitle className="font-display italic text-2xl">New message</DialogTitle>
+            <DialogDescription className="sr-only">Write a new message</DialogDescription>
+            <MessageForm
+              nodes={nodes}
+              collectionId={typeof selected === "number" ? selected : null}
+              onPosted={() => setComposing(false)}
+            />
           </DialogContent>
         </Dialog>
       )}
