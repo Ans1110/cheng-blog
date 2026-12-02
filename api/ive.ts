@@ -4,10 +4,11 @@ import {
   iveCoverSchema,
   iveHasRequiredCollection,
   iveVideoUrlSchema,
+  renameIveCollectionSchema,
   updateIveVideoSchema,
 } from "@/utils/validation";
 import { fetchVideoMeta, resolveVideoLink, VideoMetaError } from "@/utils/videoMeta";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { authMiddleware } from "./middleware/auth";
 import { mutationRateLimiter } from "./middleware/rateLimiter";
@@ -149,6 +150,26 @@ ive.post("/", authMiddleware, mutationRateLimiter, async (c) => {
   } catch (error) {
     console.error("Error saving IVE video:", error);
     return c.json({ success: false, error: "Error saving video" }, 500);
+  }
+});
+
+// PUT /ive/collections - rename a collection (one query, so big collections don't hit the rate limit)
+// Registered before /:id so "collections" isn't read as an id.
+ive.put("/collections", authMiddleware, mutationRateLimiter, async (c) => {
+  const parsed = renameIveCollectionSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ success: false, error: parsed.error.issues[0]?.message || "Invalid collection" }, 400);
+  }
+  const { section, from, to } = parsed.data;
+  try {
+    await db
+      .update(schema.iveVideos)
+      .set({ collection: to })
+      .where(and(eq(schema.iveVideos.section, section), eq(schema.iveVideos.collection, from)));
+    return c.json({ success: true, data: { section, collection: to } }, 200);
+  } catch (error) {
+    console.error("Error renaming IVE collection:", error);
+    return c.json({ success: false, error: "Error renaming collection" }, 500);
   }
 });
 

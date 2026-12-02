@@ -272,6 +272,17 @@ export const updateIveVideoSchema = z.object({
   recommended: z.boolean().optional(),
 });
 
+/** Renames (or merges) every video in one collection of a section. */
+export const renameIveCollectionSchema = z.object({
+  section: z.enum(iveSections).refine((s) => iveCollectionSections.includes(s), {
+    message: "This section has no collections",
+  }),
+  from: z.string().trim().min(1).max(100),
+  to: z.string().trim().min(1, "Give the collection a name").max(100),
+});
+
+export type RenameIveCollectionInput = z.infer<typeof renameIveCollectionSchema>;
+
 const percent = z.number().min(0).max(100);
 
 export const iveCoverSchema = z

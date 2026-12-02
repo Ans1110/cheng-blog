@@ -5,6 +5,7 @@ import type { IveVideo, IveVideoMeta } from "@/types/ive";
 import type {
   CreateIveVideoInput,
   IveCoverInput,
+  RenameIveCollectionInput,
   UpdateIveVideoInput,
 } from "@/utils/validation";
 import {
@@ -69,6 +70,15 @@ const useDeleteIveVideo = (): UseMutationResult<number, Error, number> => {
   });
 };
 
+/** Renames every video in a collection at once. */
+const useRenameIveCollection = (): UseMutationResult<unknown, Error, RenameIveCollectionInput> => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input) => request<unknown>(`${API_URL}/collections`, jsonInit("PUT", input)),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ive"] }),
+  });
+};
+
 export type IveCover = { coverUrl: string | null; position: { x: number; y: number } };
 
 const useIveCover = (): UseQueryResult<IveCover, Error> =>
@@ -90,4 +100,5 @@ export {
   useCreateIveVideo,
   useUpdateIveVideo,
   useDeleteIveVideo,
+  useRenameIveCollection,
 };
