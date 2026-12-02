@@ -6,7 +6,7 @@ import type { BoardMessage } from "@/types/board";
 import { format } from "date-fns";
 import { motion, useReducedMotion } from "framer-motion";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { cluster, clusterRadius, layoutColumn, layoutSky, PHONE_SPREAD, type TreeNode } from "./tree";
+import { cluster, clusterRadius, layoutSky, PHONE_SPREAD, type TreeNode } from "./tree";
 
 /** Star size grows gently with how many messages sit under it. */
 const starSize = (total: number) => 7 + Math.min(9, Math.sqrt(total) * 2);
@@ -82,31 +82,38 @@ export function Constellation({
   const unfiled = groups.get("unfiled")?.length ?? 0;
   const withUnfiled = unfiled > 0;
 
-  // Phones are too narrow for a ring, so the constellation hangs vertically there.
+  const phone = width > 0 && width < 640;
+
+  // The same radial map everywhere, "All messages" in the middle. Phones are narrow, so
+  // there the sky is a tall ellipse that grows with the number of branches; on both,
+  // big message clusters ask for more room between the rings.
   const sky = useMemo(() => {
     if (!width) return null;
-    if (width < 640) {
-      const sizes = new Map([...groups].map(([k, v]) => [k, v.length]));
-      return layoutColumn(roots, withUnfiled, width, sizes);
-    }
-    // Big message clusters need more sky between the rings, so the map grows taller with them.
-    const biggest = Math.max(0, ...[...groups.values()].map((g) => clusterRadius(g.length)));
-    const h = Math.round(Math.min(900, 520 + Math.max(0, biggest - 34) * 5));
-    return { ...layoutSky(roots, withUnfiled, width, h), height: h };
-  }, [roots, withUnfiled, width, groups]);
+    const spread = phone ? PHONE_SPREAD : 1;
+    // Each star's room: its message cluster, or at least its own glow, plus space for the label.
+    const room = (key: string) =>
+      key === "center" ? (phone ? 44 : 56) : Math.max(16, clusterRadius(groups.get(key)?.length ?? 0, spread)) + (phone ? 22 : 30);
+    const keys = [...nodes.map((n) => `c${n.id}`), ...(withUnfiled ? ["unfiled"] : [])];
+    const area = keys.reduce((sum, k) => sum + (2 * room(k)) ** 2, 0);
+    // Tall enough for every star's room on a phone; desktop grows a little with big clusters.
+    const h = phone
+      ? Math.round(Math.min(2600, Math.max(560, (area / width) * 1.35 + 120)))
+      : Math.round(Math.min(1000, Math.max(520, (area / width) * 1.1 + 160)));
+    return { ...layoutSky(roots, withUnfiled, width, h, room), height: h };
+  }, [roots, nodes, withUnfiled, width, groups, phone]);
   const height = sky?.height ?? 520;
 
   // Each message gets a spot around its star, steering clear of the star's label and lines.
   // One cluster per star: its message stars, and all their threads as a single path.
   const clusters = useMemo(() => {
     if (!sky) return [];
-    const spread = width < 640 ? PHONE_SPREAD : 1;
+    const spread = phone ? PHONE_SPREAD : 1;
     const out: Cluster[] = [];
     for (const s of sky.stars) {
       const list = groups.get(s.key);
       if (!list?.length) continue;
       const avoid = [
-        SIDE_ANGLE[labelSide(s.angle)],
+        SIDE_ANGLE[phone ? "below" : labelSide(s.angle)],
         Math.atan2(s.parent.y - s.y, s.parent.x - s.x),
         ...sky.stars
           .filter((k) => k.parent.x === s.x && k.parent.y === s.y)
@@ -128,7 +135,7 @@ export function Constellation({
       });
     }
     return out;
-  }, [sky, groups, width]);
+  }, [sky, groups, width, phone]);
 
   // Stars on the path from the centre to the selection (their lines glow), and the
   // stars whose messages count as "in" the selection (those stay bright).
@@ -197,6 +204,7 @@ export function Constellation({
                 x={s.x}
                 y={s.y}
                 angle={s.angle}
+                below={phone}
                 size={starSize(n.total) - (n.depth - 1) * 1.5}
                 label={n.name}
                 count={n.total}
@@ -211,6 +219,7 @@ export function Constellation({
                 x={s.x}
                 y={s.y}
                 angle={s.angle}
+                below={phone}
                 size={6}
                 label="Unfiled"
                 count={unfiled}
@@ -304,6 +313,7 @@ function StarButton({
   loose,
   depth = 1,
   seed = 0,
+  below,
 }: {
   x: number;
   y: number;
@@ -317,8 +327,10 @@ function StarButton({
   loose?: boolean;
   depth?: number;
   seed?: number;
+  /** Put the label under the star (phones, where there's no room beside it). */
+  below?: boolean;
 }) {
-  const side = root ? "below" : labelSide(angle);
+  const side = root || below ? "below" : labelSide(angle);
 
   return (
     <motion.button

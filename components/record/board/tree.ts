@@ -71,98 +71,119 @@ export type Star = {
  * Radial mind-map layout on an ellipse: each top-level collection gets an arc of the
  * sky in proportion to how many leaves it has, and its sub-collections fan out inside
  * that arc on the next ring. A little seeded jitter keeps it from looking like a dial.
+ *
+ * Then a short relaxation pushes apart any two stars whose `room` (their message
+ * cluster plus label) overlaps, while a weak pull keeps each near its radial spot,
+ * so the shape survives but nothing lands on top of anything else. Lines still only
+ * join a star to its parent.
  */
 export function layoutSky(
   roots: TreeNode[],
   withUnfiled: boolean,
   w: number,
   h: number,
+  /** Space each star needs around it, by star key ("center" for the middle). */
+  room: (key: string) => number,
 ): { center: { x: number; y: number }; stars: Star[] } {
+  const phone = w < 640;
   const center = { x: w / 2, y: h / 2 };
   // Leave room for labels at the sides and top/bottom.
-  const rx = Math.max(60, w / 2 - (w < 640 ? 40 : 120));
+  const rx = Math.max(60, w / 2 - (phone ? 56 : 120));
   const ry = Math.max(60, h / 2 - 34);
-  const rings = [0, 0.46, 0.76, 1];
+  const rings = [0, 0.5, 0.78, 1];
 
   type Item = { node: TreeNode | null; weight: number };
   const items: Item[] = roots.map((n) => ({ node: n, weight: leaves(n) }));
   if (withUnfiled) items.push({ node: null, weight: 1 });
   const totalWeight = items.reduce((s, i) => s + i.weight, 0) || 1;
 
-  const stars: Star[] = [];
-  const place = (node: TreeNode | null, depth: number, a0: number, a1: number, parent: { x: number; y: number }) => {
+  type P = { key: string; node: TreeNode | null; x: number; y: number; hx: number; hy: number; r: number };
+  const pts: P[] = [];
+  const place = (node: TreeNode | null, depth: number, a0: number, a1: number) => {
     const seed = node?.id ?? 0;
     const span = a1 - a0;
     const angle = a0 + span / 2 + (rand(seed + 3) - 0.5) * span * 0.25;
     const r = rings[Math.min(depth, 3)] * (0.94 + rand(seed + 7) * 0.12);
-    const pos = { x: center.x + Math.cos(angle) * rx * r, y: center.y + Math.sin(angle) * ry * r };
-    stars.push({ key: node ? `c${node.id}` : "unfiled", node, ...pos, angle, parent });
+    const x = center.x + Math.cos(angle) * rx * r;
+    const y = center.y + Math.sin(angle) * ry * r;
+    const key = node ? `c${node.id}` : "unfiled";
+    pts.push({ key, node, x, y, hx: x, hy: y, r: room(key) });
     if (!node || node.children.length === 0) return;
     // Children share the parent's arc, but never fan wider than ~110° so branches stay legible.
     const kidsSpan = Math.min(span, (110 * Math.PI) / 180);
-    const start = angle - kidsSpan / 2;
     const weight = node.children.reduce((s, k) => s + leaves(k), 0);
-    let at = start;
+    let at = angle - kidsSpan / 2;
     for (const k of node.children) {
       const share = (leaves(k) / weight) * kidsSpan;
-      place(k, depth + 1, at, at + share, pos);
+      place(k, depth + 1, at, at + share);
       at += share;
     }
   };
 
-  const offset = -Math.PI / 2 + (rand(roots.length) - 0.5) * 0.6;
-  let at = offset;
+  let at = -Math.PI / 2 + (rand(roots.length) - 0.5) * 0.6;
   for (const item of items) {
     const share = (item.weight / totalWeight) * Math.PI * 2;
-    place(item.node, 1, at, at + share, center);
+    place(item.node, 1, at, at + share);
     at += share;
   }
-  return { center, stars };
-}
 
-/**
- * Phone layout: the same constellation hung vertically. "All messages" at the top,
- * one star per row in tree order. Top-level stars zig-zag down the middle, each joined
- * to the one above it (the spine); a branch steps out across the screen from there.
- */
-export function layoutColumn(
-  roots: TreeNode[],
-  withUnfiled: boolean,
-  w: number,
-  /** Messages around each star (by star key), so rows leave room for them. */
-  sizes: Map<string, number>,
-): { center: { x: number; y: number }; stars: Star[]; height: number } {
-  const row = 54;
-  let prevR = 0;
-  const pad = 36;
-  const center = { x: w / 2, y: 30 };
-  const stars: Star[] = [];
-  let y = center.y + 16; // room for the centre's label
-  let spine = center;
+  // Relax: the centre stays put; everything else is pushed out of each other's room.
+  const centerR = room("center");
+  const mx = phone ? 34 : 60;
+  const my = 30;
+  for (let it = 0; it < 140; it++) {
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      // From the centre
+      {
+        const dx = a.x - center.x;
+        const dy = a.y - center.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const need = a.r + centerR;
+        if (d < need) {
+          a.x += (dx / d) * (need - d);
+          a.y += (dy / d) * (need - d);
+        }
+      }
+      for (let j = i + 1; j < pts.length; j++) {
+        const b = pts[j];
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let d = Math.hypot(dx, dy);
+        if (d === 0) {
+          dx = rand(i + j) - 0.5;
+          dy = rand(i * j + 1) - 0.5;
+          d = Math.hypot(dx, dy) || 1;
+        }
+        const need = a.r + b.r;
+        if (d >= need) continue;
+        const push = (need - d) / 2;
+        a.x -= (dx / d) * push;
+        a.y -= (dy / d) * push;
+        b.x += (dx / d) * push;
+        b.y += (dy / d) * push;
+      }
+      // A weak pull home keeps the radial shape; then stay inside the sky.
+      a.x += (a.hx - a.x) * 0.02;
+      a.y += (a.hy - a.y) * 0.02;
+      a.x = Math.min(w - mx, Math.max(mx, a.x));
+      a.y = Math.min(h - my, Math.max(my, a.y));
+    }
+  }
 
-  const place = (node: TreeNode | null, parent: { x: number; y: number }, depth: number, dir: number) => {
-    const r = clusterRadius(sizes.get(node ? `c${node.id}` : "unfiled") ?? 0, PHONE_SPREAD);
-    y += Math.max(row, prevR + r + 18);
-    prevR = r;
-    const seed = node?.id ?? 0;
-    const x =
-      depth === 1
-        ? w / 2 - dir * w * (0.1 + rand(seed + 5) * 0.08)
-        : Math.min(w - pad, Math.max(pad, parent.x + dir * w * (0.19 + rand(seed + 9) * 0.05)));
-    // angle 0 puts the label on the right, π on the left: keep it towards the open side.
-    const angle = x < w * 0.55 ? 0 : Math.PI;
-    const pos = { x, y };
-    stars.push({ key: node ? `c${node.id}` : "unfiled", node, ...pos, angle, parent });
-    node?.children.forEach((k) => place(k, pos, depth + 1, dir));
-    return pos;
-  };
-
-  const tops: (TreeNode | null)[] = [...roots, ...(withUnfiled ? [null] : [])];
-  tops.forEach((n, i) => {
-    // Alternate sides; the branch then grows towards the other side.
-    spine = place(n, spine, 1, i % 2 ? -1 : 1);
+  const byKey = new Map(pts.map((p) => [p.key, p]));
+  const stars: Star[] = pts.map((p) => {
+    const parent = p.node?.parentId != null ? (byKey.get(`c${p.node.parentId}`) ?? center) : center;
+    return {
+      key: p.key,
+      node: p.node,
+      x: p.x,
+      y: p.y,
+      angle: Math.atan2(p.y - center.y, p.x - center.x),
+      parent: { x: parent.x, y: parent.y },
+    };
   });
-  return { center, stars, height: y + prevR + 40 };
+  return { center, stars };
 }
 
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));

@@ -98,10 +98,6 @@ export default function MessageBoardPage() {
             onSelect={setPicked}
             onOpenMessage={setOpen}
           />
-          <p className="mt-2 text-center font-mono text-[10px] tracking-[0.2em] uppercase text-muted-foreground">
-            Each small star is a message · tap one to read it
-          </p>
-
           {isAdmin && (
             <div className="mt-10">
               <CollectionPanel
@@ -115,6 +111,10 @@ export default function MessageBoardPage() {
               />
             </div>
           )}
+
+          <p className="mt-12 text-center font-mono text-[10px] tracking-[0.2em] uppercase text-muted-foreground">
+            Each small star is a message · tap one to read it
+          </p>
         </>
       )}
 
