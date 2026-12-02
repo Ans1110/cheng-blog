@@ -845,6 +845,68 @@ input[type="number"]::-webkit-outer-spin-button {
   .sb-film-spin { animation: none; }
 }
 
+/* ── IVE archive: Minimal Editorial + Y2K ───────────────────────────────────
+   Chrome type, washi tape, a barcode, paper frames and index tabs. */
+.ive-chrome {
+  background: linear-gradient(
+    176deg,
+    #ffffff 0%, #e9e6f5 28%, #a9a3c4 46%, #ffffff 52%, #cfc9e6 70%, #f7f5ff 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 18px rgb(0 0 0 / 0.35));
+}
+.ive-paper {
+  background: oklch(0.995 0.004 300);
+  box-shadow: 0 1px 2px oklch(0.3 0.03 300 / 0.12), 0 12px 28px -14px oklch(0.3 0.05 300 / 0.35);
+}
+.dark .ive-paper {
+  background: oklch(0.93 0.012 280);
+  box-shadow: 0 1px 2px oklch(0 0 0 / 0.4), 0 14px 30px -14px oklch(0 0 0 / 0.8);
+}
+.ive-tape {
+  position: absolute;
+  width: 4.5rem;
+  height: 1.25rem;
+  background: color-mix(in oklch, var(--tape, var(--dream-pink)) 55%, white 10%);
+  opacity: 0.85;
+  /* Torn ends */
+  clip-path: polygon(3% 0, 97% 4%, 100% 50%, 96% 100%, 4% 96%, 0 50%);
+  pointer-events: none;
+  z-index: 2;
+}
+.ive-barcode {
+  background: repeating-linear-gradient(
+    90deg,
+    currentColor 0 2px, transparent 2px 3px, currentColor 3px 4px, transparent 4px 7px,
+    currentColor 7px 10px, transparent 10px 11px, currentColor 11px 12px, transparent 12px 15px
+  );
+}
+.ive-leader {
+  flex: 1;
+  min-width: 1rem;
+  border-bottom: 1px dotted color-mix(in oklch, var(--foreground) 35%, transparent);
+  transform: translateY(-0.3em);
+}
+.ive-outline-num {
+  color: transparent;
+  -webkit-text-stroke: 1px color-mix(in oklch, var(--foreground) 55%, transparent);
+}
+.ive-starburst {
+  clip-path: polygon(
+    50% 0, 61% 18%, 82% 10%, 79% 32%, 100% 38%, 84% 54%, 96% 74%, 74% 76%,
+    70% 98%, 52% 86%, 33% 100%, 27% 78%, 5% 78%, 16% 58%, 0 40%, 21% 32%, 17% 10%, 38% 17%
+  );
+}
+/* Film edge: a row of rounded sprocket holes on dark stock. */
+.ive-sprockets {
+  background: repeating-linear-gradient(90deg, transparent 0 10px, rgb(255 255 255 / 0.16) 10px 22px, transparent 22px 24px);
+  -webkit-mask: linear-gradient(180deg, transparent 0 30%, #000 30% 70%, transparent 70%);
+  mask: linear-gradient(180deg, transparent 0 30%, #000 30% 70%, transparent 70%);
+  border-radius: 2px;
+}
+
 /* Fade-in for images that had to be downloaded (see components/ui/image.tsx). Opacity only. */
 .img-reveal {
   animation: img-reveal 0.45s ease-out;
