@@ -160,6 +160,8 @@ export const iveVideos = mysqlTable(
     /** Group name inside the stage / 123 IVE / personal sections. */
     collection: varchar("collection", { length: 100 }),
     recommended: boolean("recommended").notNull().default(false),
+    /** Chosen as its collection's cover; at most one per section + collection. */
+    collectionCover: boolean("collection_cover").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (table) => [index("ive_videos_section_idx").on(table.section)],

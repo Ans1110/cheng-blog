@@ -307,6 +307,8 @@ export const updateIveVideoSchema = z.object({
   collection: iveCollection,
   recommended: z.boolean().optional(),
   publishedAt: iveDate,
+  /** true makes this video its collection's cover (and un-covers the others). */
+  collectionCover: z.boolean().optional(),
 });
 
 /** Renames (or merges) every video in one collection of a section. */
@@ -319,6 +321,21 @@ export const renameIveCollectionSchema = z.object({
 });
 
 export type RenameIveCollectionInput = z.infer<typeof renameIveCollectionSchema>;
+
+/** The admin's order for one section's collections, first to last. */
+export const iveCollectionOrderSchema = z.object({
+  section: z.enum(iveSections).refine((s) => iveCollectionSections.includes(s), {
+    message: "This section has no collections",
+  }),
+  names: z
+    .array(z.string().trim().min(1).max(100))
+    .max(500)
+    .refine((n) => new Set(n).size === n.length, "Each collection only once"),
+});
+
+export type IveCollectionOrderInput = z.infer<typeof iveCollectionOrderSchema>;
+/** Saved order of collection names, by section. */
+export type IveCollectionOrder = Partial<Record<IveSection, string[]>>;
 
 const percent = z.number().min(0).max(100);
 

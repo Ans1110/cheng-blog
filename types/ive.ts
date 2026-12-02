@@ -15,6 +15,8 @@ export interface IveVideo {
   section: IveSection;
   collection?: string | null;
   recommended: boolean;
+  /** Chosen as its collection's cover. */
+  collectionCover: boolean;
   createdAt: string;
 }
 

@@ -1,6 +1,7 @@
 import { db, schema } from "@/db";
 import {
   createIveVideoSchema,
+  iveCollectionOrderSchema,
   iveCoverSchema,
   iveHasRequiredCollection,
   iveDateToTimestamp,
@@ -8,6 +9,7 @@ import {
   renameIveCollectionSchema,
   updateIveVideoSchema,
 } from "@/utils/validation";
+import type { IveCollectionOrder } from "@/utils/validation";
 import { fetchVideoMeta, resolveVideoLink, VideoMetaError } from "@/utils/videoMeta";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
@@ -159,6 +161,48 @@ ive.post("/", authMiddleware, mutationRateLimiter, async (c) => {
   }
 });
 
+const ORDER_KEY = "ive_collection_order";
+
+const readOrder = async (): Promise<IveCollectionOrder> => {
+  const [row] = await db
+    .select()
+    .from(schema.siteSettings)
+    .where(eq(schema.siteSettings.key, ORDER_KEY))
+    .limit(1);
+  try {
+    const parsed = JSON.parse(row?.value ?? "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+// GET /ive/collection-order - the admin's collection order, by section
+ive.get("/collection-order", async (c) => {
+  try {
+    return c.json({ success: true, data: await readOrder() }, 200);
+  } catch (error) {
+    console.error("Error fetching IVE collection order:", error);
+    return c.json({ success: false, error: "Error fetching collection order" }, 500);
+  }
+});
+
+// PUT /ive/collection-order - save one section's order
+ive.put("/collection-order", authMiddleware, mutationRateLimiter, async (c) => {
+  const parsed = iveCollectionOrderSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ success: false, error: parsed.error.issues[0]?.message || "Invalid order" }, 400);
+  }
+  try {
+    const order = { ...(await readOrder()), [parsed.data.section]: parsed.data.names };
+    await writeSetting(ORDER_KEY, JSON.stringify(order));
+    return c.json({ success: true, data: order }, 200);
+  } catch (error) {
+    console.error("Error saving IVE collection order:", error);
+    return c.json({ success: false, error: "Error saving collection order" }, 500);
+  }
+});
+
 // PUT /ive/collections - rename a collection (one query, so big collections don't hit the rate limit)
 // Registered before /:id so "collections" isn't read as an id.
 ive.put("/collections", authMiddleware, mutationRateLimiter, async (c) => {
@@ -172,6 +216,15 @@ ive.put("/collections", authMiddleware, mutationRateLimiter, async (c) => {
       .update(schema.iveVideos)
       .set({ collection: to })
       .where(and(eq(schema.iveVideos.section, section), eq(schema.iveVideos.collection, from)));
+    // Keep its place in the saved order (a merge keeps the target's place).
+    const order = await readOrder();
+    const names = order[section];
+    if (names?.includes(from)) {
+      order[section] = names.includes(to)
+        ? names.filter((n) => n !== from)
+        : names.map((n) => (n === from ? to : n));
+      await writeSetting(ORDER_KEY, JSON.stringify(order));
+    }
     return c.json({ success: true, data: { section, collection: to } }, 200);
   } catch (error) {
     console.error("Error renaming IVE collection:", error);
@@ -204,7 +257,25 @@ ive.put("/:id", authMiddleware, mutationRateLimiter, async (c) => {
       return c.json({ success: false, error: "This section needs a collection name" }, 400);
     }
 
-    await db.update(schema.iveVideos).set(next).where(eq(schema.iveVideos.id, id));
+    // A video that moves leaves its old collection's cover behind.
+    const moved = merged.section !== current.section || merged.collection !== current.collection;
+    if (moved && next.collectionCover === undefined) next.collectionCover = false;
+
+    await db.transaction(async (tx) => {
+      if (next.collectionCover && merged.collection) {
+        await tx
+          .update(schema.iveVideos)
+          .set({ collectionCover: false })
+          .where(
+            and(
+              eq(schema.iveVideos.section, merged.section),
+              eq(schema.iveVideos.collection, merged.collection),
+              eq(schema.iveVideos.collectionCover, true),
+            ),
+          );
+      }
+      await tx.update(schema.iveVideos).set(next).where(eq(schema.iveVideos.id, id));
+    });
     return c.json({ success: true, data: id }, 200);
   } catch (error) {
     console.error("Error updating IVE video:", error);

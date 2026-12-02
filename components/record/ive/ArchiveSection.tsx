@@ -10,7 +10,12 @@ import { useState, type ReactNode } from "react";
 import { VideoAdminControls } from "./AdminControls";
 import { VideoCard, type CardVariant } from "./VideoCard";
 
-export type IveCollection = { name: string; videos: IveVideo[] };
+export type IveCollection = {
+  name: string;
+  videos: IveVideo[];
+  /** The video chosen as cover, else the newest. */
+  cover: IveVideo;
+};
 
 /** A video's collection, with ungrouped videos gathered under "Unsorted". */
 export const collectionName = (v: IveVideo) => v.collection?.trim() || "Unsorted";
@@ -18,14 +23,26 @@ export const collectionName = (v: IveVideo) => v.collection?.trim() || "Unsorted
 export const collectionHref = (section: IveSection, name: string) =>
   `/record/kpop/archive/${section}/${encodeURIComponent(name)}`;
 
-/** Groups videos by collection name, keeping the order they arrive in (newest first). */
-export function groupCollections(videos: IveVideo[]): IveCollection[] {
+/**
+ * Groups videos by collection name. Collections in `order` come first, in that order;
+ * the rest follow in the order they arrive (newest first).
+ */
+export function groupCollections(videos: IveVideo[], order: readonly string[] = []): IveCollection[] {
   const map = new Map<string, IveVideo[]>();
   for (const v of videos) {
     const name = collectionName(v);
     map.set(name, [...(map.get(name) ?? []), v]);
   }
-  return [...map].map(([name, list]) => ({ name, videos: list }));
+  const rank = (name: string) => {
+    const i = order.indexOf(name);
+    return i === -1 ? order.length : i;
+  };
+  // Array sort is stable, so unranked collections keep their newest-first order.
+  return [...map].sort(([a], [b]) => rank(a) - rank(b)).map(([name, list]) => ({
+    name,
+    videos: list,
+    cover: list.find((v) => v.collectionCover) ?? list[0],
+  }));
 }
 
 /* ── Chapter frames ──────────────────────────────────────────────────────── */
@@ -330,7 +347,7 @@ function FolderCard({ c, i, lead, href }: CollectionCardProps) {
         <span aria-hidden className="ive-paper absolute inset-x-4 -top-1.5 h-4 rounded-[2px]" />
         <div className={cn("relative overflow-hidden rounded-[3px] bg-muted", lead ? "aspect-[4/3] md:aspect-[16/11]" : "aspect-[4/3]")}>
           <Image
-            src={c.videos[0].thumbnailUrl}
+            src={c.cover.thumbnailUrl}
             alt=""
             fill
             sizes={lead ? "(min-width: 768px) 640px, 100vw" : "(min-width: 768px) 360px, 50vw"}
@@ -346,9 +363,9 @@ function FolderCard({ c, i, lead, href }: CollectionCardProps) {
   );
 }
 
-/** A small pile of prints: the newest on top, two more fanned out behind it. */
+/** A small pile of prints: the cover on top, two more fanned out behind it. */
 function StackCard({ c, i, lead, href }: CollectionCardProps) {
-  const back = c.videos.slice(1, 3);
+  const back = c.videos.filter((v) => v !== c.cover).slice(0, 2);
   return (
     <Link href={href} className="group block outline-none focus-visible:ring-2 focus-visible:ring-[var(--dream-lilac)]">
       <div className="relative px-3 pt-3">
@@ -363,7 +380,7 @@ function StackCard({ c, i, lead, href }: CollectionCardProps) {
         <div className="ive-paper relative rounded-[3px] p-1.5 transition-transform duration-300 group-hover:-translate-y-1">
           <div className="relative aspect-[4/3] overflow-hidden rounded-[2px] bg-muted">
             <Image
-              src={c.videos[0].thumbnailUrl}
+              src={c.cover.thumbnailUrl}
               alt=""
               fill
               sizes={lead ? "(min-width: 768px) 640px, 100vw" : "(min-width: 768px) 360px, 50vw"}

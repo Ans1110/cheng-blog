@@ -16,7 +16,7 @@ import { Contents, type ContentsEntry } from "@/components/record/ive/Contents";
 import { ContactSheet, ExplorerWindow, type SpreadItem } from "@/components/record/ive/Specials";
 import { Timeline } from "@/components/record/ive/Timeline";
 import { shortDate, videoDate, type CardVariant } from "@/components/record/ive/VideoCard";
-import { useIveCover, useIveVideos } from "@/hooks/useIve";
+import { useIveCollectionOrder, useIveCover, useIveVideos } from "@/hooks/useIve";
 import { iveSectionLabel, type IveVideo } from "@/types/ive";
 import {
   iveCollectionSections,
@@ -66,7 +66,7 @@ function spreadItems(section: IveSection, list: IveVideo[], collections: IveColl
         key: c.name,
         href: collectionHref(section, c.name),
         external: false,
-        thumb: c.videos[0].thumbnailUrl,
+        thumb: c.cover.thumbnailUrl,
         title: c.name,
         meta: `${c.videos.length} ${c.videos.length === 1 ? "video" : "videos"}`,
         marked: c.videos.some((v) => v.recommended),
@@ -88,6 +88,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export default function IveArchivePage() {
   const { data, isLoading, error } = useIveVideos();
   const { data: cover } = useIveCover();
+  const { data: order } = useIveCollectionOrder();
 
   const issue = useMemo(() => {
     const videos = data ?? [];
@@ -95,7 +96,7 @@ export default function IveArchivePage() {
     const all = iveSections.map((section) => {
       const list = videos.filter((v) => v.section === section);
       const isCollection = iveCollectionSections.includes(section);
-      const collections = isCollection ? groupCollections(list) : [];
+      const collections = isCollection ? groupCollections(list, order?.[section]) : [];
       return {
         section,
         list,
@@ -149,7 +150,7 @@ export default function IveArchivePage() {
       : undefined;
 
     return { videos, recommended, chapters, empty, contents, span };
-  }, [data]);
+  }, [data, order]);
 
   return (
     <IveAdminProvider videos={issue.videos}>

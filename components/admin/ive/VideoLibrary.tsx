@@ -1,6 +1,6 @@
 "use client";
 
-import { collectionName, groupCollections } from "@/components/record/ive/ArchiveSection";
+import { collectionName, groupCollections, type IveCollection } from "@/components/record/ive/ArchiveSection";
 import { needsCollection, PlacementFields, toDateInput, VideoDateField } from "@/components/record/ive/PlacementFields";
 import { platformLabel, videoDate } from "@/components/record/ive/VideoCard";
 import { Button } from "@/components/ui/button";
@@ -14,11 +14,32 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useDeleteIveVideo, useRenameIveCollection, useUpdateIveVideo } from "@/hooks/useIve";
+import {
+  useDeleteIveVideo,
+  useIveCollectionOrder,
+  useRenameIveCollection,
+  useReorderIveCollections,
+  useUpdateIveVideo,
+} from "@/hooks/useIve";
 import { cn } from "@/lib/utils";
 import { iveSectionLabel, type IveVideo } from "@/types/ive";
 import type { IveSection } from "@/utils/validation";
-import { Check, ExternalLink, Loader2, Pencil, Search, Star, Trash2, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Check,
+  ExternalLink,
+  GripVertical,
+  ImageIcon,
+  Loader2,
+  Pencil,
+  Search,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
+import { Reorder, useDragControls } from "framer-motion";
 import Image from "@/components/ui/image";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -43,7 +64,9 @@ export function VideoLibrary({
 }) {
   const updateVideo = useUpdateIveVideo();
   const deleteVideo = useDeleteIveVideo();
+  const { data: savedOrder } = useIveCollectionOrder();
   const [query, setQuery] = useState("");
+  const [arranging, setArranging] = useState(false);
 
   const [editing, setEditing] = useState<IveVideo | null>(null);
   const [section, setSection] = useState<IveSection>("mv");
@@ -62,6 +85,23 @@ export function VideoLibrary({
   }, [videos, filter, query]);
 
   const grouped = filter !== "all" && filter !== "picks" && needsCollection(filter);
+
+  const order = grouped ? savedOrder?.[filter as IveSection] : undefined;
+  // The whole section's collections, so a search never changes covers or the arrange list.
+  const sectionGroups = useMemo(
+    () => (grouped ? groupCollections(videos.filter((v) => v.section === filter), order) : []),
+    [grouped, videos, filter, order],
+  );
+  const covers = useMemo(() => new Map(sectionGroups.map((g) => [g.name, g.cover])), [sectionGroups]);
+
+  const setCover = (v: IveVideo) =>
+    updateVideo.mutate(
+      { id: v.id, data: { collectionCover: true } },
+      {
+        onSuccess: () => toast.success(`Cover of "${collectionName(v)}" updated`),
+        onError: (e) => toast.error(e.message),
+      },
+    );
 
   const openEdit = (v: IveVideo) => {
     setEditing(v);
@@ -110,7 +150,11 @@ export function VideoLibrary({
   };
 
   const pendingPick =
-    updateVideo.isPending && editing === null ? updateVideo.variables?.id : undefined;
+    updateVideo.isPending && editing === null && updateVideo.variables?.data.recommended !== undefined
+      ? updateVideo.variables.id
+      : undefined;
+  const pendingCover =
+    updateVideo.isPending && updateVideo.variables?.data.collectionCover ? updateVideo.variables.id : undefined;
 
   const row = (v: IveVideo) => (
     <VideoRow
@@ -120,6 +164,15 @@ export function VideoLibrary({
       showCollection={!grouped}
       pickPending={pendingPick === v.id}
       onPick={() => togglePick(v)}
+      cover={
+        grouped
+          ? {
+              isCover: covers.get(collectionName(v))?.id === v.id,
+              pending: pendingCover === v.id,
+              onSet: () => setCover(v),
+            }
+          : undefined
+      }
       onEdit={() => openEdit(v)}
       onDelete={() => setDeleting(v)}
     />
@@ -143,6 +196,23 @@ export function VideoLibrary({
         )}
       </label>
 
+      {grouped && sectionGroups.length > 1 && (
+        arranging ? (
+          <CollectionOrder
+            key={filter}
+            section={filter as IveSection}
+            groups={sectionGroups}
+            onDone={() => setArranging(false)}
+          />
+        ) : (
+          <div className="flex justify-end">
+            <Button variant="outline" size="sm" onClick={() => setArranging(true)}>
+              <ArrowUpDown className="size-3.5" /> Arrange collections
+            </Button>
+          </div>
+        )
+      )}
+
       {shown.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border py-14 text-center text-sm text-muted-foreground">
           {query
@@ -153,9 +223,14 @@ export function VideoLibrary({
         </p>
       ) : grouped ? (
         <div className="space-y-6">
-          {groupCollections(shown).map((g) => (
+          {groupCollections(shown, order).map((g) => (
             <section key={g.name} className="overflow-hidden rounded-lg border border-border">
-              <CollectionHeader section={filter as IveSection} name={g.name} count={g.videos.length} />
+              <CollectionHeader
+                section={filter as IveSection}
+                name={g.name}
+                count={g.videos.length}
+                cover={covers.get(g.name)}
+              />
               <ul className="divide-y divide-border">{g.videos.map(row)}</ul>
             </section>
           ))}
@@ -223,6 +298,7 @@ function VideoRow({
   showCollection,
   pickPending,
   onPick,
+  cover,
   onEdit,
   onDelete,
 }: {
@@ -231,6 +307,8 @@ function VideoRow({
   showCollection: boolean;
   pickPending: boolean;
   onPick: () => void;
+  /** Only inside a collection: whether this is its cover, and how to make it so. */
+  cover?: { isCover: boolean; pending: boolean; onSet: () => void };
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -244,6 +322,11 @@ function VideoRow({
       >
         <span className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-md bg-muted sm:w-28">
           <Image src={v.thumbnailUrl} alt="" fill sizes="112px" className="object-cover" />
+          {cover?.isCover && (
+            <span className="absolute top-1 left-1 rounded bg-black/70 px-1.5 py-px text-[10px] font-medium text-white">
+              Cover
+            </span>
+          )}
         </span>
         <span className="min-w-0 flex-1">
           <span className="line-clamp-1 text-sm font-medium">{v.title}</span>
@@ -264,6 +347,23 @@ function VideoRow({
       </button>
 
       <div className="flex shrink-0 items-center">
+        {cover && (
+          <button
+            type="button"
+            onClick={cover.onSet}
+            disabled={cover.isCover || cover.pending}
+            aria-pressed={cover.isCover}
+            aria-label={cover.isCover ? "Collection cover" : "Use as collection cover"}
+            title={cover.isCover ? "Collection cover" : "Use as collection cover"}
+            className={cn(iconBtn, cover.isCover && "text-[var(--dream-lilac)] disabled:opacity-100")}
+          >
+            {cover.pending ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <ImageIcon className="size-4" />
+            )}
+          </button>
+        )}
         <button
           type="button"
           onClick={onPick}
@@ -300,7 +400,17 @@ function VideoRow({
 }
 
 /** Collection name with an inline rename; renaming onto an existing name merges the two. */
-function CollectionHeader({ section, name, count }: { section: IveSection; name: string; count: number }) {
+function CollectionHeader({
+  section,
+  name,
+  count,
+  cover,
+}: {
+  section: IveSection;
+  name: string;
+  count: number;
+  cover?: IveVideo;
+}) {
   const rename = useRenameIveCollection();
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -322,6 +432,11 @@ function CollectionHeader({ section, name, count }: { section: IveSection; name:
 
   return (
     <header className="flex items-center gap-3 border-b border-border bg-muted/30 px-3 py-2">
+      {cover && (
+        <span className="relative aspect-[4/3] w-10 shrink-0 overflow-hidden rounded-sm bg-muted" title="Collection cover">
+          <Image src={cover.thumbnailUrl} alt="" fill sizes="40px" className="object-cover" />
+        </span>
+      )}
       {draft === null ? (
         <>
           <h3 className="font-medium">{name}</h3>
@@ -355,5 +470,134 @@ function CollectionHeader({ section, name, count }: { section: IveSection; name:
         </form>
       )}
     </header>
+  );
+}
+
+/**
+ * Drag collections (or nudge them with the arrows) into the order the archive shows them,
+ * then save. Nothing is sent until Save, so rearranging is free to try.
+ */
+function CollectionOrder({
+  section,
+  groups,
+  onDone,
+}: {
+  section: IveSection;
+  groups: IveCollection[];
+  onDone: () => void;
+}) {
+  const reorder = useReorderIveCollections();
+  const [names, setNames] = useState(() => groups.map((g) => g.name));
+  const byName = useMemo(() => new Map(groups.map((g) => [g.name, g])), [groups]);
+  // Collections added or renamed while arranging: drop the gone, append the new.
+  const items = [
+    ...names.filter((n) => byName.has(n)),
+    ...groups.map((g) => g.name).filter((n) => !names.includes(n)),
+  ];
+  const changed = items.some((n, i) => n !== groups[i]?.name);
+
+  const move = (i: number, by: -1 | 1) => {
+    const next = [...items];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    setNames(next);
+  };
+
+  const save = () =>
+    reorder.mutate(
+      { section, names: items },
+      {
+        onSuccess: () => {
+          toast.success("Collection order saved");
+          onDone();
+        },
+        onError: (e) => toast.error(e.message),
+      },
+    );
+
+  return (
+    <section className="rounded-lg border border-border bg-card/40 p-3" aria-label="Arrange collections">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <p className="mr-auto text-sm font-medium">
+          Arrange collections
+          <span className="ml-2 font-normal text-muted-foreground">Drag, or use the arrows. Top shows first.</span>
+        </p>
+        <Button variant="ghost" size="sm" onClick={onDone}>
+          Cancel
+        </Button>
+        <Button size="sm" onClick={save} disabled={!changed || reorder.isPending}>
+          {reorder.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+          Save order
+        </Button>
+      </div>
+      <Reorder.Group axis="y" values={items} onReorder={setNames} className="space-y-1.5">
+        {items.map((name, i) => (
+          <OrderRow
+            key={name}
+            group={byName.get(name)!}
+            index={i}
+            last={i === items.length - 1}
+            onMove={(by) => move(i, by)}
+          />
+        ))}
+      </Reorder.Group>
+    </section>
+  );
+}
+
+function OrderRow({
+  group,
+  index,
+  last,
+  onMove,
+}: {
+  group: IveCollection;
+  index: number;
+  last: boolean;
+  onMove: (by: -1 | 1) => void;
+}) {
+  // Only the handle starts a drag, so the arrow buttons and scrolling on phones still work.
+  const controls = useDragControls();
+  return (
+    <Reorder.Item
+      value={group.name}
+      dragListener={false}
+      dragControls={controls}
+      className="flex items-center gap-2 rounded-md border border-border bg-background p-1.5 pr-1"
+    >
+      <button
+        type="button"
+        onPointerDown={(e) => controls.start(e)}
+        aria-label={`Drag ${group.name}`}
+        className="grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded text-muted-foreground hover:bg-muted active:cursor-grabbing"
+      >
+        <GripVertical className="size-4" />
+      </button>
+      <span className="w-5 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">{index + 1}</span>
+      <span className="relative aspect-[4/3] w-10 shrink-0 overflow-hidden rounded-sm bg-muted">
+        <Image src={group.cover.thumbnailUrl} alt="" fill sizes="40px" className="object-cover" />
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm">{group.name}</span>
+      <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+        {group.videos.length} {group.videos.length === 1 ? "video" : "videos"}
+      </span>
+      <button
+        type="button"
+        onClick={() => onMove(-1)}
+        disabled={index === 0}
+        aria-label={`Move ${group.name} up`}
+        className={cn(iconBtn, "disabled:opacity-30")}
+      >
+        <ArrowUp className="size-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => onMove(1)}
+        disabled={last}
+        aria-label={`Move ${group.name} down`}
+        className={cn(iconBtn, "disabled:opacity-30")}
+      >
+        <ArrowDown className="size-4" />
+      </button>
+    </Reorder.Item>
   );
 }

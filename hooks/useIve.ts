@@ -4,6 +4,8 @@ import { ApiResponse } from "@/types/api";
 import type { IveVideo, IveVideoMeta } from "@/types/ive";
 import type {
   CreateIveVideoInput,
+  IveCollectionOrder,
+  IveCollectionOrderInput,
   IveCoverInput,
   RenameIveCollectionInput,
   UpdateIveVideoInput,
@@ -79,6 +81,35 @@ const useRenameIveCollection = (): UseMutationResult<unknown, Error, RenameIveCo
   });
 };
 
+const ORDER_KEY = ["ive", "collection-order"];
+
+const useIveCollectionOrder = (): UseQueryResult<IveCollectionOrder, Error> =>
+  useQuery({
+    queryKey: ORDER_KEY,
+    queryFn: () => request<IveCollectionOrder>(`${API_URL}/collection-order`),
+  });
+
+/** Saves one section's collection order; the new order shows at once and rolls back on failure. */
+const useReorderIveCollections = (): UseMutationResult<
+  IveCollectionOrder,
+  Error,
+  IveCollectionOrderInput,
+  { previous?: IveCollectionOrder }
+> => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input) => request<IveCollectionOrder>(`${API_URL}/collection-order`, jsonInit("PUT", input)),
+    onMutate: async ({ section, names }) => {
+      await queryClient.cancelQueries({ queryKey: ORDER_KEY });
+      const previous = queryClient.getQueryData<IveCollectionOrder>(ORDER_KEY);
+      queryClient.setQueryData<IveCollectionOrder>(ORDER_KEY, { ...previous, [section]: names });
+      return { previous };
+    },
+    onError: (_e, _v, ctx) => queryClient.setQueryData(ORDER_KEY, ctx?.previous),
+    onSuccess: (data) => queryClient.setQueryData(ORDER_KEY, data),
+  });
+};
+
 export type IveCover = { coverUrl: string | null; position: { x: number; y: number } };
 
 const useIveCover = (): UseQueryResult<IveCover, Error> =>
@@ -93,6 +124,8 @@ const useUpdateIveCover = (): UseMutationResult<IveCover, Error, IveCoverInput> 
 };
 
 export {
+  useIveCollectionOrder,
+  useReorderIveCollections,
   useIveCover,
   useUpdateIveCover,
   useIveVideos,
