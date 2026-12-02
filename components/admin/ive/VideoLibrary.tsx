@@ -1,7 +1,7 @@
 "use client";
 
 import { collectionName, groupCollections } from "@/components/record/ive/ArchiveSection";
-import { needsCollection, PlacementFields } from "@/components/record/ive/PlacementFields";
+import { needsCollection, PlacementFields, toDateInput, VideoDateField } from "@/components/record/ive/PlacementFields";
 import { platformLabel, videoDate } from "@/components/record/ive/VideoCard";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -49,6 +49,7 @@ export function VideoLibrary({
   const [section, setSection] = useState<IveSection>("mv");
   const [collection, setCollection] = useState("");
   const [pick, setPick] = useState(false);
+  const [date, setDate] = useState("");
   const [deleting, setDeleting] = useState<IveVideo | null>(null);
 
   const shown = useMemo(() => {
@@ -67,14 +68,22 @@ export function VideoLibrary({
     setSection(v.section);
     setCollection(v.collection ?? "");
     setPick(v.recommended);
+    setDate(toDateInput(v.publishedAt));
   };
 
   const save = async () => {
     if (!editing) return;
+    // Only send the date when it changed, so an untouched one keeps its exact time.
+    const dateChanged = date !== toDateInput(editing.publishedAt);
     try {
       await updateVideo.mutateAsync({
         id: editing.id,
-        data: { section, collection: needsCollection(section) ? collection : null, recommended: pick },
+        data: {
+          section,
+          collection: needsCollection(section) ? collection : null,
+          recommended: pick,
+          ...(dateChanged && { publishedAt: date || null }),
+        },
       });
       setEditing(null);
       toast.success("Video updated");
@@ -175,6 +184,13 @@ export function VideoLibrary({
             recommended={pick}
             setRecommended={setPick}
             knownCollections={knownCollections}
+          />
+          <VideoDateField
+            idPrefix="ive-edit"
+            value={date}
+            onChange={setDate}
+            videoUrl={editing?.url}
+            fallbackHint={`No date — it sits at the day it was added (${editing ? toDateInput(editing.createdAt) : ""}).`}
           />
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditing(null)}>

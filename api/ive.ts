@@ -3,6 +3,7 @@ import {
   createIveVideoSchema,
   iveCoverSchema,
   iveHasRequiredCollection,
+  iveDateToTimestamp,
   iveVideoUrlSchema,
   renameIveCollectionSchema,
   updateIveVideoSchema,
@@ -114,7 +115,7 @@ ive.post("/", authMiddleware, mutationRateLimiter, async (c) => {
   if (!parsed.success) {
     return c.json({ success: false, error: parsed.error.issues[0]?.message || "Invalid video" }, 400);
   }
-  const { url, section, collection, recommended, title, thumbnailUrl } = parsed.data;
+  const { url, section, collection, recommended, title, thumbnailUrl, publishedAt } = parsed.data;
 
   let meta;
   try {
@@ -140,7 +141,12 @@ ive.post("/", authMiddleware, mutationRateLimiter, async (c) => {
       .insert(schema.iveVideos)
       .values({
         ...meta,
-        publishedAt: meta.publishedAt ? new Date(meta.publishedAt) : null,
+        // A date set by hand wins over the platform's.
+        publishedAt: publishedAt
+          ? iveDateToTimestamp(publishedAt)
+          : meta.publishedAt
+            ? new Date(meta.publishedAt)
+            : null,
         section,
         collection: collection?.trim() || null,
         recommended,
@@ -173,7 +179,7 @@ ive.put("/collections", authMiddleware, mutationRateLimiter, async (c) => {
   }
 });
 
-// PUT /ive/:id - move a video to another section / collection, or (un)recommend it
+// PUT /ive/:id - move a video to another section / collection, (un)recommend it, or set its date
 ive.put("/:id", authMiddleware, mutationRateLimiter, async (c) => {
   const id = parseId(c.req.param("id"));
   if (!id) return c.json({ success: false, error: "Invalid id" }, 400);
@@ -189,8 +195,10 @@ ive.put("/:id", authMiddleware, mutationRateLimiter, async (c) => {
       .limit(1);
     if (!current) return c.json({ success: false, error: "Video not found" }, 404);
 
-    const next = { ...parsed.data };
+    const { publishedAt, ...rest } = parsed.data;
+    const next: Partial<typeof schema.iveVideos.$inferInsert> = { ...rest };
     if (next.collection !== undefined) next.collection = next.collection?.trim() || null;
+    if (publishedAt !== undefined) next.publishedAt = publishedAt ? iveDateToTimestamp(publishedAt) : null;
     const merged = { ...current, ...next };
     if (!iveHasRequiredCollection(merged)) {
       return c.json({ success: false, error: "This section needs a collection name" }, 400);

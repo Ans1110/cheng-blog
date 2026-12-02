@@ -1,6 +1,6 @@
 import type { IvePlatform, IveVideoMeta } from "@/types/ive";
 
-/** Server-only: resolves a YouTube or Bilibili link to its title, cover and uploader. */
+/** Server-only: resolves a YouTube or Bilibili link to its title, cover, uploader, length and upload date. */
 
 const TIMEOUT_MS = 8000;
 // Bilibili's API rejects requests with no browser-like User-Agent (code -412).
@@ -67,18 +67,48 @@ async function expandShortLink(raw: string): Promise<string> {
   return res.url;
 }
 
+/**
+ * oEmbed has no date or length, so read them from the watch page itself. Best effort:
+ * a consent wall or a layout change just leaves them empty.
+ */
+async function youtubePageDetails(url: string): Promise<{ publishedAt: string | null; durationSec: number | null }> {
+  try {
+    const res = await fetch(url, {
+      headers: { ...HEADERS, "Accept-Language": "en" },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cache: "no-store",
+    });
+    if (!res.ok) return { publishedAt: null, durationSec: null };
+    const html = await res.text();
+    const date =
+      html.match(/itemprop="datePublished" content="([^"]+)"/)?.[1] ??
+      html.match(/"(?:publishDate|uploadDate)":"([^"]+)"/)?.[1];
+    const parsed = date ? new Date(date) : null;
+    const length = Number(html.match(/"lengthSeconds":"(\d+)"/)?.[1]);
+    return {
+      publishedAt: parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : null,
+      durationSec: length > 0 ? length : null,
+    };
+  } catch {
+    return { publishedAt: null, durationSec: null };
+  }
+}
+
 async function youtubeMeta(id: string): Promise<IveVideoMeta> {
   const url = `https://www.youtube.com/watch?v=${id}`;
-  const data = (await fetchJson(
-    `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`,
-  )) as { title?: string; author_name?: string };
-  if (!data.title) throw new VideoMetaError("YouTube returned no title for this video");
-
   // maxres is sharper but missing on some uploads; hqdefault always exists.
   const maxres = `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
-  const hasMaxres = await fetch(maxres, { method: "HEAD", signal: AbortSignal.timeout(TIMEOUT_MS) })
-    .then((r) => r.ok)
-    .catch(() => false);
+  const [data, hasMaxres, page] = await Promise.all([
+    fetchJson(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`) as Promise<{
+      title?: string;
+      author_name?: string;
+    }>,
+    fetch(maxres, { method: "HEAD", signal: AbortSignal.timeout(TIMEOUT_MS) })
+      .then((r) => r.ok)
+      .catch(() => false),
+    youtubePageDetails(url),
+  ]);
+  if (!data.title) throw new VideoMetaError("YouTube returned no title for this video");
 
   return {
     platform: "youtube",
@@ -87,8 +117,8 @@ async function youtubeMeta(id: string): Promise<IveVideoMeta> {
     title: data.title,
     thumbnailUrl: hasMaxres ? maxres : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
     author: data.author_name ?? null,
-    durationSec: null,
-    publishedAt: null,
+    durationSec: page.durationSec,
+    publishedAt: page.publishedAt,
   };
 }
 

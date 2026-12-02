@@ -19,7 +19,7 @@ import { Loader2, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { collectionsBySection, needsCollection, PlacementFields } from "./PlacementFields";
+import { collectionsBySection, needsCollection, PlacementFields, toDateInput, VideoDateField } from "./PlacementFields";
 
 type AdminApi = {
   edit: (v: IveVideo) => void;
@@ -45,6 +45,7 @@ export function IveAdminProvider({ videos, children }: { videos: IveVideo[]; chi
   const [section, setSection] = useState<IveSection>("mv");
   const [collection, setCollection] = useState("");
   const [pick, setPick] = useState(false);
+  const [date, setDate] = useState("");
   const [deleting, setDeleting] = useState<IveVideo | null>(null);
 
   const known = useMemo(() => collectionsBySection(videos), [videos]);
@@ -56,6 +57,7 @@ export function IveAdminProvider({ videos, children }: { videos: IveVideo[]; chi
         setSection(v.section);
         setCollection(v.collection ?? "");
         setPick(v.recommended);
+        setDate(toDateInput(v.publishedAt));
       },
       remove: setDeleting,
       togglePick: (v) =>
@@ -77,10 +79,17 @@ export function IveAdminProvider({ videos, children }: { videos: IveVideo[]; chi
 
   const save = async () => {
     if (!editing) return;
+    // Only send the date when it changed, so an untouched one keeps its exact time.
+    const dateChanged = date !== toDateInput(editing.publishedAt);
     try {
       await updateVideo.mutateAsync({
         id: editing.id,
-        data: { section, collection: needsCollection(section) ? collection : null, recommended: pick },
+        data: {
+          section,
+          collection: needsCollection(section) ? collection : null,
+          recommended: pick,
+          ...(dateChanged && { publishedAt: date || null }),
+        },
       });
       setEditing(null);
       toast.success("Video updated");
@@ -121,6 +130,13 @@ export function IveAdminProvider({ videos, children }: { videos: IveVideo[]; chi
             recommended={pick}
             setRecommended={setPick}
             knownCollections={known}
+          />
+          <VideoDateField
+            idPrefix="ive-inline"
+            value={date}
+            onChange={setDate}
+            videoUrl={editing?.url}
+            fallbackHint={`No date — it sits at the day it was added (${editing ? toDateInput(editing.createdAt) : ""}).`}
           />
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditing(null)}>

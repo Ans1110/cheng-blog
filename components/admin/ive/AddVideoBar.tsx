@@ -1,6 +1,6 @@
 "use client";
 
-import { needsCollection, PlacementFields } from "@/components/record/ive/PlacementFields";
+import { needsCollection, PlacementFields, toDateInput, VideoDateField } from "@/components/record/ive/PlacementFields";
 import { formatDuration, platformLabel } from "@/components/record/ive/VideoCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -142,6 +142,8 @@ export function AddVideoBar({
   const [section, setSection] = useState<IveSection>(defaultSection);
   const [collection, setCollection] = useState("");
   const [pick, setPick] = useState(defaultPick);
+  // Empty = use the date the platform reports.
+  const [date, setDate] = useState("");
   // Shown after a lookup fails (e.g. Bilibili's 412): title and cover typed in.
   const [manual, setManual] = useState(false);
   const [manualTitle, setManualTitle] = useState("");
@@ -171,6 +173,7 @@ export function AddVideoBar({
       setSection(defaultSection);
       setPick(defaultPick);
       setCollection("");
+      setDate("");
     }
     if (VIDEO_LINK.test(value)) timer.current = setTimeout(() => runPreview(value.trim()), 350);
   };
@@ -182,6 +185,7 @@ export function AddVideoBar({
     setManual(false);
     setManualTitle("");
     setManualThumb("");
+    setDate("");
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -196,6 +200,7 @@ export function AddVideoBar({
       section,
       collection: needsCollection(section) ? collection : null,
       recommended: pick,
+      publishedAt: date || undefined,
       ...(manual && { title: manualTitle.trim() || undefined, thumbnailUrl: manualThumb || undefined }),
     });
     if (!parsed.success) return toast.error(parsed.error.issues[0]?.message || "Invalid video");
@@ -265,6 +270,17 @@ export function AddVideoBar({
             recommended={pick}
             setRecommended={setPick}
             knownCollections={knownCollections}
+          />
+
+          <VideoDateField
+            idPrefix="ive-new"
+            value={date}
+            onChange={setDate}
+            fallbackHint={
+              previewed?.publishedAt
+                ? `Empty uses the video's date (${toDateInput(previewed.publishedAt)}).`
+                : "Empty uses today, the day it's added."
+            }
           />
 
           <div className="flex items-center justify-end gap-2">

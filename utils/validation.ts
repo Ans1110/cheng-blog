@@ -261,6 +261,20 @@ export type IveSection = (typeof iveSections)[number];
 
 const iveCollection = z.string().trim().max(100).optional().nullable();
 
+/** A day picked by hand ("YYYY-MM-DD"); null clears it back to the platform's / added date. */
+const iveDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date")
+  .refine((d) => {
+    const t = Date.parse(`${d}T12:00:00Z`);
+    return !Number.isNaN(t) && t > Date.UTC(1970, 0, 2) && t < Date.UTC(2038, 0, 1);
+  }, "Pick a date between 1970 and 2037")
+  .optional()
+  .nullable();
+
+/** Noon UTC keeps the picked day the same day in every timezone from UTC-11 to UTC+11. */
+export const iveDateToTimestamp = (d: string) => new Date(`${d}T12:00:00Z`);
+
 export const iveHasRequiredCollection = (v: { section?: IveSection; collection?: string | null }) =>
   !v.section || !iveCollectionSections.includes(v.section) || !!v.collection?.trim();
 
@@ -273,6 +287,8 @@ export const createIveVideoSchema = iveVideoUrlSchema
     section: z.enum(iveSections),
     collection: iveCollection,
     recommended: z.boolean().default(false),
+    /** Overrides the date the platform reports. */
+    publishedAt: iveDate,
     /** Filled in by hand when the platform won't share the video's details. */
     title: z.string().trim().min(1).max(255).optional(),
     thumbnailUrl: z.string().url("Invalid cover URL").max(500).optional(),
@@ -290,6 +306,7 @@ export const updateIveVideoSchema = z.object({
   section: z.enum(iveSections).optional(),
   collection: iveCollection,
   recommended: z.boolean().optional(),
+  publishedAt: iveDate,
 });
 
 /** Renames (or merges) every video in one collection of a section. */
