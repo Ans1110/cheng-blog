@@ -15,12 +15,6 @@ export default function NewNotePage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">New Note</h1>
-        <p className="text-muted-foreground">Create a new note</p>
-      </div>
-      <NoteEditor onSave={handleSave} isLoading={createNote.isPending} />
-    </div>
+    <NoteEditor onSave={handleSave} />
   );
 }

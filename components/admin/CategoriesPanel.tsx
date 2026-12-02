@@ -1,114 +1,119 @@
 "use client";
 
+import { categoryIcon } from "@/components/admin/notes/categoryIcon";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useCategories, useDeleteCategory } from "@/hooks/useCategories";
+import { useNotes } from "@/hooks/useNotes";
+import { cn } from "@/lib/utils";
+import type { NoteCategory } from "@/types/category";
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-/** Category table + delete flow, shown as the "Categories" tab of admin Notes. */
+const iconBtn =
+  "grid size-8 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** Categories with how many notes use each, shown as the "Categories" tab of admin Notes. */
 export function CategoriesPanel() {
   const { data: categories, isLoading } = useCategories();
+  const { data: notes } = useNotes();
   const deleteCategory = useDeleteCategory();
-  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<NoteCategory | null>(null);
 
-  const handleDelete = async () => {
-    if (deleteId) {
-      try {
-        await deleteCategory.mutateAsync(deleteId);
-        setDeleteId(null);
-      } catch (error) {
-        console.error(error);
-        toast.error("Failed to delete category");
-      }
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const n of notes ?? []) m.set(n.category, (m.get(n.category) ?? 0) + 1);
+    return m;
+  }, [notes]);
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    try {
+      await deleteCategory.mutateAsync(deleting.id);
+      setDeleting(null);
+    } catch (error) {
+      console.error(error);
+      toast.error("Failed to delete category");
     }
   };
 
-  return (
-    <div className="space-y-8">
-      {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-12">
-          <Loader2 className="size-4 animate-spin" />
-          <p className="mt-4 text-muted-foreground">Loading categories...</p>
-        </div>
-      ) : !categories || categories.length === 0 ? (
-        <div className="text-center py-16">
-          <p className="text-lg text-muted-foreground mb-4">
-            No categories yet. Create your first category!
-          </p>
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center gap-2 py-16 text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" /> Loading categories…
+      </div>
+    );
+  }
+
+  if (!categories?.length) {
+    return (
+      <div className="rounded-lg border border-dashed border-border py-16 text-center">
+        <p className="mb-4 text-muted-foreground">No categories yet — notes need one to be filed under.</p>
+        <Button asChild>
           <Link href="/admin/categories/new">
-            <Button>
-              <Plus className="mr-2 h-4 w-4" />
-              Create Category
-            </Button>
+            <Plus className="mr-2 size-4" />
+            Create a category
           </Link>
-        </div>
-      ) : (
-        <div className="border rounded-lg shadow-sm border-border/50 overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>ID</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Icon</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {categories?.map((category) => (
-                <TableRow key={category.id}>
-                  <TableCell className="font-mono text-sm">
-                    {category.id}
-                  </TableCell>
-                  <TableCell className="font-medium">{category.name}</TableCell>
-                  <TableCell className="max-w-[300px] truncate">
-                    {category.description || "-"}
-                  </TableCell>
-                  <TableCell>{category.icon || "-"}</TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
-                      <Link href={`/admin/categories/${category.id}`}>
-                        <Button variant="ghost" size="icon">
-                          <Pencil className="size-4" />
-                        </Button>
-                      </Link>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                        onClick={() => setDeleteId(category.id)}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {categories.map((c) => {
+          const Icon = categoryIcon(c.icon);
+          const n = counts.get(c.id) ?? 0;
+          return (
+            <li key={c.id} className="group flex gap-3 rounded-lg border border-border p-4 transition-colors hover:bg-muted/30">
+              <span className="grid size-10 shrink-0 place-items-center rounded-md bg-muted text-foreground/80">
+                <Icon className="size-5" />
+              </span>
+              <Link href={`/admin/categories/${c.id}`} className="min-w-0 flex-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <span className="flex items-baseline gap-2">
+                  <span className="truncate font-medium">{c.name}</span>
+                  <span className="truncate font-mono text-xs text-muted-foreground">{c.id}</span>
+                </span>
+                <span className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">
+                  {c.description || "No description"}
+                </span>
+                <span className={cn("mt-2 block text-xs", n ? "text-foreground/70" : "text-muted-foreground")}>
+                  {n} {n === 1 ? "note" : "notes"}
+                </span>
+              </Link>
+              <div className="flex shrink-0 flex-col">
+                <Link href={`/admin/categories/${c.id}`} aria-label={`Edit ${c.name}`} title="Edit" className={iconBtn}>
+                  <Pencil className="size-4" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setDeleting(c)}
+                  // The API refuses to delete a category notes still use.
+                  disabled={n > 0}
+                  aria-label={n ? `${c.name} can't be deleted while notes use it` : `Delete ${c.name}`}
+                  title={n ? "Move its notes to another category to delete it" : "Delete"}
+                  className={cn(iconBtn, "hover:bg-destructive/10 hover:text-destructive disabled:pointer-events-none disabled:opacity-30")}
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
 
       <ConfirmDialog
-        open={!!deleteId}
-        onOpenChange={() => setDeleteId(null)}
-        title="Delete Category"
-        description="Are you sure you want to delete this category? This action cannot be undone."
-        onConfirm={handleDelete}
+        open={deleting !== null}
+        onOpenChange={() => setDeleting(null)}
+        title="Delete category"
+        description={`Delete "${deleting?.name ?? ""}"? This can't be undone.`}
+        onConfirm={confirmDelete}
         confirmText="Delete"
         variant="destructive"
       />
-    </div>
+    </>
   );
 }

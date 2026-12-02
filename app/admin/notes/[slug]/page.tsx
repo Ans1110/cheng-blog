@@ -24,9 +24,8 @@ export default function EditNotePage() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-screen">
-        <Loader2 className="size-4 animate-spin" />
-        <p className="ml-2">Loading...</p>
+      <div className="flex items-center justify-center gap-2 py-24 text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" /> Loading…
       </div>
     );
   }
@@ -43,12 +42,6 @@ export default function EditNotePage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold">Edit Note</h1>
-        <p className="text-muted-foreground">Update your note</p>
-      </div>
-      <NoteEditor note={note} onSave={handleSave} isLoading={isPending} />
-    </div>
+    <NoteEditor note={note} onSave={handleSave} isLoading={isPending} />
   );
 }

@@ -25,35 +25,32 @@ function AdminNotes() {
     router.replace(next === "categories" ? `${pathname}?tab=categories` : pathname, { scroll: false });
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between">
-        <div className="space-y-2">
-          <h1 className="text-4xl font-bold bg-linear-to-r from-foreground to-foreground/70 bg-clip-text text-transparent">
-            Notes
-          </h1>
-          <p className="text-lg text-muted-foreground">Manage your notes and their categories</p>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-3xl font-bold tracking-tight">Notes</h1>
+          <p className="text-sm text-muted-foreground">
+            {notes ? `${notes.length} notes` : "…"}
+            {categories ? ` · ${categories.length} categories` : ""}
+          </p>
         </div>
-        <Link href={tab === "notes" ? "/admin/notes/new" : "/admin/categories/new"}>
-          <Button size="lg" className="hover:scale-105 transition-transform">
+        <Button asChild>
+          <Link href={tab === "notes" ? "/admin/notes/new" : "/admin/categories/new"}>
             <Plus className="mr-2 size-4" />
-            {tab === "notes" ? "New Note" : "New Category"}
-          </Button>
-        </Link>
-      </div>
+            {tab === "notes" ? "New note" : "New category"}
+          </Link>
+        </Button>
+      </header>
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
-          <TabsTrigger value="notes">
-            Notes{notes ? ` (${notes.length})` : ""}
-          </TabsTrigger>
-          <TabsTrigger value="categories">
-            Categories{categories ? ` (${categories.length})` : ""}
-          </TabsTrigger>
+          <TabsTrigger value="notes">Notes</TabsTrigger>
+          <TabsTrigger value="categories">Categories</TabsTrigger>
         </TabsList>
-        <TabsContent value="notes" className="mt-6">
+        <TabsContent value="notes" className="mt-5">
           <NotesPanel />
         </TabsContent>
-        <TabsContent value="categories" className="mt-6">
+        <TabsContent value="categories" className="mt-5">
           <CategoriesPanel />
         </TabsContent>
       </Tabs>
