@@ -254,7 +254,9 @@
   .text-dream {
     color: var(--foreground);
     text-shadow: 0 0 18px var(--title-glow), 0 0 42px var(--title-glow-far);
-    animation: breathe 6s ease-in-out infinite;
+    /* A text-shadow repaints the whole title each frame it changes; 12 steps per half
+       (4 per second) is too slow a change to see as steps, and saves ~56 repaints/s. */
+    animation: breathe 6s steps(12) infinite;
   }
 
   /* Animated holographic border — reveals on hover of .group */
@@ -313,9 +315,11 @@
     animation: holo-spin 6s linear infinite;
   }
 
-  /* Pixel-art logo / wings painted with a shifting pastel gradient */
+  /* Pixel-art logo / wings painted with a shifting pastel gradient.
+     The gradient lives on a wide ::before that slides under the mask with a transform,
+     so the shimmer runs on the GPU instead of repainting the logo every frame. */
   .iridescent-mask {
-    background-image: linear-gradient(
+    --iri: linear-gradient(
       120deg,
       var(--dream-pink),
       var(--dream-lilac),
@@ -323,8 +327,8 @@
       var(--dream-mint),
       var(--dream-pink)
     );
-    background-size: 300% 300%;
-    animation: iridescent 8s ease-in-out infinite;
+    position: relative;
+    overflow: hidden;
     -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
     -webkit-mask-position: center;
@@ -332,9 +336,17 @@
     -webkit-mask-size: contain;
     mask-size: contain;
   }
+  .iridescent-mask::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 300%;
+    background-image: var(--iri);
+    animation: iridescent-slide 8s ease-in-out infinite;
+  }
   /* Night: moonlit white silhouettes with a periwinkle aura */
   .dark .iridescent-mask {
-    background-image: linear-gradient(
+    --iri: linear-gradient(
       120deg,
       var(--dream-butter),
       var(--dream-pink),
@@ -346,7 +358,7 @@
       drop-shadow(0 0 18px var(--dream-lilac));
   }
   :root:not(.dark) .iridescent-mask {
-    background-image: linear-gradient(
+    --iri: linear-gradient(
       120deg,
       oklch(0.62 0.1 292),
       oklch(0.72 0.09 288),
@@ -461,6 +473,11 @@
   inherits: false;
 }
 
+/* Same path as `iridescent` (0% → 100% → 0%), done as a transform on a 300%-wide layer. */
+@keyframes iridescent-slide {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-66.667%); }
+}
 @keyframes iridescent {
   0% { background-position: 0% 50%; }
   50% { background-position: 100% 50%; }
