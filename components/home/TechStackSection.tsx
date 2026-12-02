@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import { SectionHeader } from "../ui/section-header";
 
 type Tool = { name: string; icon: string };

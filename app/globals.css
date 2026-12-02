@@ -844,3 +844,17 @@ input[type="number"]::-webkit-outer-spin-button {
   /* Board: a masked, blended film turning on every bubble is too much; hold it still. */
   .sb-film-spin { animation: none; }
 }
+
+/* Fade-in for images that had to be downloaded (see components/ui/image.tsx). Opacity only. */
+.img-reveal {
+  animation: img-reveal 0.45s ease-out;
+}
+@keyframes img-reveal {
+  from { opacity: 0.25; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .img-reveal { animation: none; }
+  /* Drop the moving shimmer placeholder; the image box's own background shows instead. */
+  img[style*="data:image/svg+xml"] { background-image: none !important; }
+}

@@ -14,7 +14,7 @@ import useAdminAuth from "@/hooks/useAdminAuth";
 import { useBoardMessages, useDeleteBoardMessage } from "@/hooks/useBoard";
 import type { BoardMessage } from "@/types/board";
 import { format } from "date-fns";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";

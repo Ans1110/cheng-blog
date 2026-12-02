@@ -13,7 +13,7 @@ import {
 import { useDailyPosts, useDeleteDailyPost } from "@/hooks/useDaily";
 import { format } from "date-fns";
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";

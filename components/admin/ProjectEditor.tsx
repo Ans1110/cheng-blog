@@ -12,7 +12,7 @@ import { ArrowLeft, Loader2, Plus, Save, Upload, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { ControlledInput } from "../ui/controlled-input";
 import { ControlledTextarea } from "../ui/controlled-textarea";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 
 type ProjectFormData = z.input<typeof createProjectSchema>;
 

@@ -16,7 +16,7 @@ import {
 } from "@/utils/validation";
 import { format } from "date-fns";
 import { ImagePlus, Loader2, X } from "lucide-react";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 

@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils";
 import { useCreateBoardMessage } from "@/hooks/useBoard";
 import { ImagePlus, Loader2, Send, X } from "lucide-react";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 

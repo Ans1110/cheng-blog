@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import type { FilmReview } from "@/types/film";
 import { Film } from "lucide-react";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 
 const gradients = [
   "linear-gradient(150deg,var(--dream-pink),var(--dream-lilac) 55%,var(--dream-blue))",

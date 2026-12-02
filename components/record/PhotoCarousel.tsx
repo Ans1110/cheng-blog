@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import type { DailyImage } from "@/types/daily";
 import { AnimatePresence, motion, type PanInfo } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import { useRef, useState } from "react";
 
 interface PhotoCarouselProps {

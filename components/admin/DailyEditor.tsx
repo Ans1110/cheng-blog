@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { DailyImage, DailyPost } from "@/types/daily";
 import { createDailyPostSchema, type CreateDailyPostInput } from "@/utils/validation";
 import { ArrowDown, ArrowUp, ImagePlus, Loader2, Trash2 } from "lucide-react";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 

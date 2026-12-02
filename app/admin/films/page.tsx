@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/table";
 import { useDeleteFilmReview, useFilmReviews } from "@/hooks/useFilms";
 import { Loader2, Pencil, Plus, Star, Trash2 } from "lucide-react";
-import Image from "next/image";
+import Image from "@/components/ui/image";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
