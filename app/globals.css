@@ -937,3 +937,26 @@ input[type="number"]::-webkit-outer-spin-button {
   /* Drop the moving shimmer placeholder; the image box's own background shows instead. */
   img[style*="data:image/svg+xml"] { background-image: none !important; }
 }
+
+/* Hero "DE" monogram (De Cheng): the old halo's rainbow, poured into two big upright letters. */
+.hero-monogram {
+  font-family: var(--ff-display), serif;
+  font-size: min(58vw, 400px);
+  line-height: 0.8;
+  letter-spacing: -0.06em;
+  padding-right: 0.06em; /* the tight tracking would clip the E's edge */
+  color: transparent;
+  background: linear-gradient(
+    120deg,
+    var(--dream-pink), var(--dream-lilac), var(--dream-blue),
+    var(--dream-mint), var(--dream-butter), var(--dream-pink)
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  user-select: none;
+}
+/* Colours drift slowly through the letters. Desktop only: it repaints the glyph area. */
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .hero-monogram-drift { animation: iridescent 18s ease-in-out infinite; }
+}

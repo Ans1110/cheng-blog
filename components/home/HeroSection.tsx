@@ -32,14 +32,17 @@ export const HeroSection = () => {
       ref={ref}
       className="relative min-h-[calc(100svh-5rem)] flex items-center justify-center overflow-hidden"
     >
-      {/* Halo ring behind the title */}
+      {/* "DE" monogram behind the title (De Cheng), with the orbit still circling it */}
       <motion.div
         aria-hidden
         style={{ scale: haloScale, opacity: fade }}
-        className="absolute size-[min(80vw,560px)] rounded-full"
+        className="absolute size-[min(80vw,560px)]"
       >
-        <div className="absolute inset-0 rounded-full animate-halo opacity-70 blur-xl bg-[conic-gradient(from_0deg,var(--dream-pink),var(--dream-lilac),var(--dream-blue),var(--dream-mint),var(--dream-butter),var(--dream-pink))]" />
-        <div className="absolute inset-[8%] rounded-full bg-background/80 blur-lg" />
+        <div className="absolute inset-0 flex items-center justify-center">
+          {/* Soft glow copy: desktop only (a live blur this large stutters on phones) */}
+          <span className="hero-monogram absolute hidden opacity-50 blur-2xl md:block">DE</span>
+          <span className="hero-monogram hero-monogram-drift relative opacity-45">DE</span>
+        </div>
         <HaloOrbit />
       </motion.div>
 
@@ -77,7 +80,7 @@ export const HeroSection = () => {
         </motion.p>
 
         <h1
-          aria-label={TITLE}
+          aria-label={`De ${TITLE}`}
           className="font-display italic leading-[0.85] text-[clamp(5rem,20vw,13rem)] tracking-tight"
         >
           <span className="relative inline-block">
